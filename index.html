@@ -506,7 +506,7 @@ const nz = v => (v == null || v === '' || isNaN(v)) ? 0 : Number(v);
 const fmt = v => v == null ? '–' : new Intl.NumberFormat('en-IN', {maximumFractionDigits:2}).format(v);
 const calc = r => { const c=nz(r.corr), p=nz(r.print), o=nz(r.open), s=nz(r.stitch); return { wp:c-p, ws:p+o-s }; };
 const isActive = r => !!(nz(r.corr) || nz(r.print) || nz(r.open) || nz(r.stitch) || r.stage);
-function stageOf(r) { if (r.stage) return STAGE_BY[r.stage] ? r.stage : 'OTHER'; if (nz(r.print) > 0) return 'PRINTING'; if (nz(r.corr) > 0) return 'CORRUGATION'; return 'NONE'; }
+function stageOf(r) { if (r.stage) return STAGE_BY[r.stage] ? r.stage : 'OTHER'; if (nz(r.print) > 0 || nz(r.open) > 0) return 'PRINTING'; if (nz(r.corr) > 0) return 'CORRUGATION'; return 'NONE'; }
 function flagsOf(r) { const {wp,ws} = calc(r), f = [];
   if (wp < 0) f.push('Printed is ' + fmt(-wp) + ' more than the corrugation balance');
   if (ws < 0) f.push('Stitched/glued is ' + fmt(-ws) + ' more than printed + opening');
