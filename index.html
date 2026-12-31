@@ -121,6 +121,18 @@
   #tbl .g1 { background:color-mix(in srgb, var(--warn) 9%, var(--panel)); } #tbl .g2 { background:color-mix(in srgb, var(--accent) 9%, var(--panel)); }
   #tbl thead th { position:static; }
 
+  /* ---------- department screens ---------- */
+  #dept-app { max-width:900px; margin:0 auto; }
+  .dp-days { display:flex; gap:8px; margin-bottom:14px; }
+  .dp-row { display:grid; grid-template-columns:1fr 170px auto; gap:12px; align-items:end; }
+  .dp-code { position:relative; } .dp-row input { font-size:16px; padding:12px; } .dp-row button { padding:13px 26px; font-size:15px; }
+  .dp-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:10px; } .dp-head h2 { font-size:15px; margin:0; } .dp-head input { max-width:280px; }
+  .dp-it { display:grid; grid-template-columns:1fr repeat(3,92px) auto; gap:10px; align-items:center; padding:11px 0; border-top:1px solid var(--border-soft); }
+  .dp-it .nm { font-weight:700; font-size:13.5px; word-break:break-word; } .dp-it .nm small { display:block; font-weight:600; color:var(--accent-2); font-size:11px; margin-top:2px; }
+  .dp-it .q { text-align:right; font-variant-numeric:tabular-nums; font-weight:700; font-size:15px; } .dp-it .q small { display:block; font-size:10px; font-weight:500; color:var(--muted); } .dp-it .q.l { color:var(--warn); }
+  .dp-en { display:flex; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--border-soft); } .dp-en .nm { flex:1; font-weight:600; font-size:13.5px; word-break:break-word; } .dp-en .nm small { display:block; font-weight:500; color:var(--muted); font-size:11px; } .dp-en .q { font-weight:800; font-size:16px; font-variant-numeric:tabular-nums; }
+  @media (max-width:620px) { .dp-row { grid-template-columns:1fr; } .dp-it { grid-template-columns:repeat(3,1fr); } .dp-it .nm { grid-column:1/-1; } .dp-it .q { text-align:left; } .dp-it button { grid-column:1/-1; } .dp-en { flex-wrap:wrap; } .dp-en .nm { flex:1 1 60%; } }
+
   /* ---------- stage chips ---------- */
   .stages { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; padding:2px 0 12px; margin-bottom:4px; }
   .stages::-webkit-scrollbar { display:none; }
@@ -321,6 +333,35 @@
   </div>
 </div>
 
+<!-- CORRUGATION / PRINTING LOGIN: only their own work -->
+<div id="dept-app" style="display:none">
+  <div class="topbar">
+    <div class="brand">
+      <img src="GREENPACK LATEST LOGO.PNG" alt="Greenpack" class="brand-logo" onerror="this.style.display='none'">
+      <div><h1 id="dp-title"></h1><div class="sub" id="dp-sub"></div></div>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="theme-toggle" id="dp-theme" aria-label="Toggle theme">☀</button>
+      <div id="dp-conn" class="conn">Connecting…</div>
+      <button class="btn-ghost btn-small" onclick="deptLogout()">Log out</button>
+    </div>
+  </div>
+  <div class="dp-days"><button id="dp-today" class="chip">Today</button><button id="dp-yest" class="chip">Yesterday</button></div>
+  <div class="card" id="dp-form">
+    <div class="dp-row">
+      <div class="dp-code"><label for="dp-code">Item code</label><input id="dp-code" placeholder="Type the code and pick from the list" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="combo-list" id="dp-list"></div></div>
+      <div class="dp-qty"><label for="dp-qty" id="dp-qty-l">Quantity</label><input id="dp-qty" type="number" inputmode="numeric" min="0" step="any"></div>
+      <button class="btn-primary" id="dp-save">Save</button>
+    </div>
+    <div class="code-hint" id="dp-hint"></div><div class="status-msg" id="dp-status"></div>
+  </div>
+  <div class="card" id="dp-stock" style="display:none">
+    <div class="dp-head"><h2>Ready to print</h2><input id="dp-search" type="search" placeholder="Search item code…"></div>
+    <div id="dp-items"></div>
+  </div>
+  <div class="card"><div class="dp-head"><h2 id="dp-elist-t"></h2><b id="dp-total"></b></div><div id="dp-entries"></div></div>
+</div>
+
 <div id="main-app" style="display:none;">
   <div class="topbar">
     <div class="brand">
@@ -343,7 +384,7 @@
     </div>
     <button class="btn-ghost btn-small" id="d-today">Today</button>
     <button class="btn-ghost btn-small" id="btn-refresh">⟳ Refresh</button>
-    <button class="btn-ghost btn-small" id="btn-sync" style="display:none" title="Bring in the latest entries from the machine sheets">⇅ Sync now</button>
+    <button class="btn-ghost btn-small" id="btn-sync" style="display:none" title="Bring in the latest entries from MIS">⇅ Sync now</button>
     <span class="count-note" id="sync-note"></span>
     <div class="spacer"></div>
     <button class="btn-primary btn-small" id="btn-multi" style="display:none" title="Enter many part codes in one go">＋ Multiple entry</button>
@@ -510,6 +551,7 @@ const ROUTE_OPTIONS = [['', 'Not decided yet'], ['AUTO','Auto Stitching'], ['SEM
 const TRIVIAL_NOTES = ['AUTO STICH','AUTO STITCH','AUTO','SEMI AUTO','SEMI','GLUING','GLUEING','MANUAL','PACKING','PACKAGING'];
 
 let TOKEN = sessionStorage.getItem('svd_token') || '';
+const DP = { d:null, date:'', q:'', edit:null, busy:false, timer:null }; // department screen
 let SESSION = null; try { SESSION = JSON.parse(sessionStorage.getItem('svd_session') || 'null'); } catch(e) {}
 const S = { rows:[], dates:[], parts:[], date:'', stage:'ALL', q:'', showEmpty:false, flagOnly:false, quick:false, dirty:{}, canWrite:false, canAdmin:false, sync:null,
             sort:{k:'wip', d:-1}, limit:150, loaded:false, loading:false, editing:null };
@@ -542,7 +584,7 @@ const isMobile = () => window.matchMedia('(max-width:820px)').matches;
 
 /* ---------- theme ---------- */
 function applyTheme() { let t = 'dark'; try { t = localStorage.getItem(THEME_KEY) || 'dark'; } catch(e) {}
-  document.documentElement.setAttribute('data-theme', t); $('theme-btn').textContent = t === 'dark' ? '☀' : '☾';
+  document.documentElement.setAttribute('data-theme', t); $('theme-btn').textContent = $('dp-theme').textContent = t === 'dark' ? '☀' : '☾';
   document.querySelector('meta[name=theme-color]').content = t === 'dark' ? '#0b0d12' : '#f4f6fa'; }
 $('theme-btn').onclick = () => { let t = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; try { localStorage.setItem(THEME_KEY, t); } catch(e) {} applyTheme(); };
 applyTheme();
@@ -564,7 +606,7 @@ async function apiGet(params) {
 function expireSession() { sessionStorage.removeItem('svd_token'); sessionStorage.removeItem('svd_session'); TOKEN = ''; SESSION = null; showLogin(); }
 
 /* ---------- auth ---------- */
-function showLogin() { $('main-app').style.display = 'none'; $('login-screen').style.display = 'flex'; setTimeout(() => $('login-username').focus(), 50); }
+function showLogin() { $('main-app').style.display = 'none'; $('dept-app').style.display = 'none'; clearInterval(DP.timer); $('login-screen').style.display = 'flex'; setTimeout(() => $('login-username').focus(), 50); }
 async function doLogin() {
   const u = $('login-username').value.trim(), p = $('login-password').value, st = $('login-status');
   if (!u || !p) { st.textContent = 'Enter username and password.'; return; }
@@ -594,11 +636,67 @@ async function load(silent) {
   $('btn-quick').style.display = S.canWrite ? '' : 'none'; $('btn-add').style.display = S.canWrite ? '' : 'none';
   $('btn-import').style.display = S.canAdmin ? '' : 'none'; $('btn-parts').style.display = S.canAdmin ? '' : 'none'; $('fab').style.display = S.canWrite ? '' : 'none';
   $('btn-multi').style.display = S.canWrite ? '' : 'none';
-  $('btn-sync').style.display = S.canWrite && S.sync ? '' : 'none'; $('sync-note').textContent = S.sync ? 'Machine sheets synced ' + fmtAt(S.sync.at) : '';
+  $('btn-sync').style.display = S.canWrite && S.sync ? '' : 'none'; $('sync-note').textContent = S.sync ? 'MIS synced ' + fmtAt(S.sync.at) : '';
   if (!S.canWrite) { S.quick = false; }
   render();
 }
+/* ---------- Corrugation / Printing screens. The server also sends only what each login may see. ---------- */
+const isDept = () => { const r = ((SESSION && SESSION.role) || '').toLowerCase(); return /corrugation|printing/.test(r) && !/owner|editor|ppc/.test(r); };
+function startDept() {
+  $('login-screen').style.display = 'none'; $('main-app').style.display = 'none'; $('dept-app').style.display = 'block';
+  DP.d = null; DP.date = ''; DP.edit = null; deptLoad(); clearInterval(DP.timer);
+  DP.timer = setInterval(() => { if (TOKEN && !document.hidden && !DP.busy) deptLoad(); }, 20000);
+}
+function deptLogout() { clearInterval(DP.timer); expireSession(); }
+async function deptLoad() {
+  const want = DP.date, r = await apiGet(want ? { date:want } : {}); if (want !== DP.date || !TOKEN) return;
+  const c = $('dp-conn');
+  if (!r || r.error || !r.ok) { c.className = 'conn err'; c.textContent = 'Offline'; if (!DP.d) $('dp-status').textContent = (r && r.error) || 'Could not load.'; if (r && /today or yesterday/.test(r.error || '')) DP.date = ''; return; }
+  c.className = 'conn ok'; c.textContent = 'Live · ' + r.user; DP.d = r; deptRender();
+}
+function deptRender() {
+  const r = DP.d, pr = r.dept === 'Printing', sel = r.date;
+  $('dp-title').textContent = r.dept + ' entry'; $('dp-sub').textContent = fmtDate(sel, true);
+  $('dp-today').classList.toggle('active', sel === r.today); $('dp-yest').classList.toggle('active', sel === r.yesterday);
+  $('dp-qty-l').textContent = pr ? 'Printed quantity' : 'Quantity made'; $('dp-stock').style.display = pr ? '' : 'none';
+  $('dp-elist-t').textContent = 'My ' + r.dept.toLowerCase() + ' entries'; $('dp-total').textContent = 'Total ' + fmt(r.entries.reduce((a, e) => a + e.qty, 0));
+  $('dp-entries').innerHTML = r.entries.length ? r.entries.map(e => '<div class="dp-en"><div class="nm">' + esc(e.partCode) + '<small>' + esc(e.by) + ' · ' + esc(fmtAt(e.at)) + '</small></div><div class="q">' + fmt(e.qty) + '</div><button class="btn-ghost btn-small" data-ed="' + esc(e.id) + '">Correct</button><button class="btn-danger btn-small" data-del="' + esc(e.id) + '">Delete</button></div>').join('') : '<div class="empty" style="padding:20px"><b>No entries yet</b>Your saved entries will show here.</div>';
+  if (pr) { const q = DP.q.toLowerCase(), at = x => (x.fresh && x.fresh.at) || '', l = r.items.filter(x => !q || x.partCode.toLowerCase().includes(q)).sort((a, b) => at(b).localeCompare(at(a)) || b.left - a.left);
+    $('dp-items').innerHTML = (l.length ? l.slice(0, 60).map(x => '<div class="dp-it"><div class="nm">' + esc(x.partCode) + (x.fresh ? '<small>Corrugation added ' + fmt(x.fresh.qty) + ' · ' + esc(fmtAt(x.fresh.at)) + '</small>' : '') + '</div><div class="q"><small>Corrugation</small>' + fmt(x.total) + '</div><div class="q"><small>Printed</small>' + fmt(x.printed) + '</div><div class="q l"><small>Left</small>' + fmt(x.left) + '</div><button class="btn-ghost btn-small" data-pick="' + esc(x.partCode) + '">Enter</button></div>').join('') : '<div class="empty" style="padding:20px">No item found.</div>') + (l.length > 60 ? '<div class="mini-note" style="margin-top:10px">Showing 60 of ' + l.length + '. Search to find others.</div>' : ''); }
+  deptHint();
+}
+function deptHint() { const v = $('dp-code').value.trim().toLowerCase(), x = DP.d && DP.d.items && DP.d.items.find(i => i.partCode.toLowerCase() === v);
+  $('dp-hint').textContent = !v || !DP.d || DP.d.dept !== 'Printing' ? '' : x ? 'Corrugation ' + fmt(x.total) + ' · printed ' + fmt(x.printed) + ' · left ' + fmt(x.left) : 'No corrugation is recorded for this item'; }
+function deptClear() { DP.edit = null; $('dp-code').value = ''; $('dp-code').disabled = false; $('dp-qty').value = ''; $('dp-save').textContent = 'Save'; $('dp-list').classList.remove('open'); deptHint(); }
+function deptPick(code) { $('dp-code').value = code; $('dp-list').classList.remove('open'); $('dp-status').textContent = ''; deptHint(); $('dp-qty').focus(); }
+$('dp-code').addEventListener('input', () => { const q = $('dp-code').value.trim().toLowerCase(), box = $('dp-list'); deptHint(); if (!q || !DP.d) { box.classList.remove('open'); return; }
+  const own = new Set((DP.d.items || []).map(i => i.partCode)), m = [...own, ...DP.d.parts.filter(p => !own.has(p))].filter(p => p.toLowerCase().includes(q)).slice(0, 40);
+  box.innerHTML = m.length ? m.map(p => '<div class="combo-item" data-v="' + esc(p) + '">' + esc(p) + '</div>').join('') : '<div class="combo-msg">Not in the list. Ask the office to add this item.</div>'; box.classList.add('open'); });
+$('dp-list').addEventListener('click', e => { const i = e.target.closest('[data-v]'); if (i) deptPick(i.dataset.v); });
+document.addEventListener('click', e => { if (!e.target.closest('.dp-code')) $('dp-list').classList.remove('open'); });
+$('dp-qty').addEventListener('keydown', e => { if (e.key === 'Enter') $('dp-save').click(); });
+$('dp-search').addEventListener('input', e => { DP.q = e.target.value.trim(); if (DP.d) deptRender(); });
+$('dp-items').addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) { deptClear(); deptPick(b.dataset.pick); window.scrollTo({ top:0, behavior:'smooth' }); } });
+const deptDay = k => { if (!DP.d || DP.busy) return; DP.date = DP.d[k]; deptClear(); $('dp-status').textContent = ''; $('dp-sub').textContent = 'Loading…'; deptLoad(); };
+$('dp-today').onclick = () => deptDay('today'); $('dp-yest').onclick = () => deptDay('yesterday');
+$('dp-theme').onclick = () => $('theme-btn').click();
+$('dp-entries').addEventListener('click', async e => {
+  const ed = e.target.closest('[data-ed]'), del = e.target.closest('[data-del]'), id = ed ? ed.dataset.ed : del ? del.dataset.del : '', x = id && DP.d.entries.find(i => i.id === id); if (!x) return;
+  if (ed) { DP.edit = x.id; $('dp-code').value = x.partCode; $('dp-code').disabled = true; $('dp-qty').value = x.qty; $('dp-save').textContent = 'Save correction'; deptHint(); window.scrollTo({ top:0, behavior:'smooth' }); $('dp-qty').focus(); return; }
+  if (await ask('Delete this entry?', x.partCode + ': ' + fmt(x.qty), 'Delete')) deptSend({ action:'deptDelete', id:x.id }, 'Entry deleted'); });
+async function deptSend(body, done) {
+  if (DP.busy) return; const b = $('dp-save'), st = $('dp-status'), t = b.textContent; DP.busy = true; b.disabled = true; b.innerHTML = '<span class="spinner"></span> Saving…'; st.className = 'status-msg err'; st.textContent = '';
+  const r = await apiPost(body); DP.busy = false; b.disabled = false; b.textContent = t;
+  if (r && r.confirm) { if (await ask('Printed is more than corrugation', r.message, 'Quantity is correct, save')) deptSend({ ...body, confirm:true }, done); return; }
+  if (!r || r.error) { st.textContent = (r && r.error) || 'Save failed.'; return; }
+  deptClear(); toast(done, 'ok'); await deptLoad();
+}
+$('dp-save').onclick = () => { const code = $('dp-code').value.trim(), qty = Number($('dp-qty').value), st = $('dp-status'); st.className = 'status-msg err';
+  if (!DP.d) return; if (!code) { st.textContent = 'Pick an item code.'; return; } if (!(qty > 0)) { st.textContent = 'Enter the quantity.'; return; }
+  deptSend({ action:'deptSave', date:DP.d.date, partCode:code, qty, id:DP.edit || '' }, 'Saved ' + code); };
+
 function startApp() {
+  if (isDept()) return startDept();
   $('login-screen').style.display = 'none'; $('main-app').style.display = 'block';
   $('role-badge').textContent = SESSION ? (SESSION.role || '') : '';
   load(false);
@@ -655,7 +753,7 @@ function renderNotice() {
   const dayHasDraft = hasDirty();
   if (!S.loaded) { el.innerHTML = ''; return; }
   if (!hasDay && !dayHasDraft) {
-    if (S.canWrite && S.sync && S.date === todayISO()) { el.innerHTML = '<div class="notice"><div><b>Today is not synced yet.</b> Bring in the carry-forward and today’s entries from the machine sheets.</div><button class="btn-primary btn-small" id="btn-sync2">Sync now</button></div>'; $('btn-sync2').onclick = syncNow; }
+    if (S.canWrite && S.sync && S.date === todayISO()) { el.innerHTML = '<div class="notice"><div><b>Today is not synced yet.</b> Bring in the carry-forward and today’s entries from MIS.</div><button class="btn-primary btn-small" id="btn-sync2">Sync now</button></div>'; $('btn-sync2').onclick = syncNow; }
     else if (S.canWrite && prev) el.innerHTML = '<div class="notice"><div><b>No WIP entered for ' + esc(fmtDate(S.date, true)) + '.</b> Start the day from ' + esc(fmtDate(prev, true)) + ': remaining WIP of Printing becomes today’s Corrugation balance, and WIP of Stitching becomes Opening pending.</div><button class="btn-primary btn-small" id="btn-startday">Start day from ' + esc(fmtDate(prev)) + '</button></div>';
     else if (S.canWrite) el.innerHTML = '<div class="notice"><div><b>No WIP data yet.</b> Add part codes with “+ Add part code”' + (S.canAdmin ? ', or import your existing Excel history.' : '.') + '</div>' + (S.canAdmin ? '<button class="btn-primary btn-small" onclick="openImport()">Import Excel</button>' : '') + '</div>';
     else el.innerHTML = '<div class="notice"><div><b>No WIP entered for ' + esc(fmtDate(S.date, true)) + '.</b></div></div>';
@@ -783,7 +881,7 @@ async function syncNow() {
   const r = await apiPost({ action:'wipSync' });
   btns.forEach(b => { b.disabled = false; b.textContent = b.id === 'btn-sync' ? '⇅ Sync now' : 'Sync now'; });
   if (!r || r.error) { toast((r && r.error) || 'Sync failed', 'err'); return; }
-  await load(true); toast('Machine sheets synced', 'ok');
+  await load(true); toast('MIS data synced', 'ok');
 }
 $('btn-sync').onclick = syncNow;
 
@@ -882,7 +980,7 @@ function openEdit(code) {
   const cur = isNew ? {} : { ...(saved || { partCode:code }), ...(S.dirty[key] || {}) };
   S.editing = { isNew, saved: !!saved, key };
   const ro = !S.canWrite; comboClose();
-  $('m-title').textContent = isNew ? 'Add part code' : cur.partCode; $('m-sub').textContent = fmtDate(S.date, true) + (ro ? ' · view only' : (S.sync && cur.by === 'Auto Sync') ? ' · filled from machine sheets. If you change a quantity, your figure is kept.' : '');
+  $('m-title').textContent = isNew ? 'Add part code' : cur.partCode; $('m-sub').textContent = fmtDate(S.date, true) + (ro ? ' · view only' : (S.sync && cur.by === 'Auto Sync') ? ' · filled automatically. If you change a quantity, your figure is kept.' : '');
   $('e-code').value = cur.partCode || ''; $('e-code').disabled = !isNew || ro; $('e-code-hint').textContent = '';
   $('f-code-wrap').style.display = isNew ? '' : 'none';
   ['corr','print','open','stitch'].forEach(f => { $('e-' + f).value = cur[f] == null ? '' : cur[f]; $('e-' + f).disabled = ro; });
