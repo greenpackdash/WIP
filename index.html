@@ -115,6 +115,12 @@
   .stat.clickable { cursor:pointer; } .stat.clickable:hover { border-color:var(--border-hi); }
   .mini-note { font-size:11px; color:var(--muted); margin:2px 2px 16px; }
 
+  .how { background:var(--panel); border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 14px; margin-bottom:14px; font-size:13px; line-height:1.7; }
+  .how summary { cursor:pointer; font-weight:700; color:var(--accent); }
+  tr.grp th { text-align:center; font-size:11.5px; } tr.grp th:first-child { text-align:left; }
+  #tbl .g1 { background:color-mix(in srgb, var(--warn) 9%, var(--panel)); } #tbl .g2 { background:color-mix(in srgb, var(--accent) 9%, var(--panel)); }
+  #tbl thead th { position:static; }
+
   /* ---------- stage chips ---------- */
   .stages { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; padding:2px 0 12px; margin-bottom:4px; }
   .stages::-webkit-scrollbar { display:none; }
@@ -237,7 +243,7 @@
   }
 
   /* ---------- dirty bar / fab / toast ---------- */
-  .dirtybar { position:fixed; left:50%; transform:translate(-50%,120%); bottom:18px; z-index:900; display:flex; gap:12px; align-items:center; flex-wrap:wrap; justify-content:center;
+  .dirtybar { position:fixed; left:50%; transform:translate(-50%,calc(100% + 40px)); bottom:18px; z-index:900; display:flex; gap:12px; align-items:center; flex-wrap:wrap; justify-content:center;
               background:var(--panel); border:1px solid var(--warn); border-radius:14px; padding:10px 14px; box-shadow:var(--shadow-md); transition:transform .25s var(--ease); max-width:96vw; }
   .dirtybar.show { transform:translate(-50%,0); }
   .dirtybar b { color:var(--warn); }
@@ -351,12 +357,19 @@
   <div class="stats" id="stats"></div>
   <div class="mini-note" id="stats-note"></div>
 
+  <details class="how" id="how"><summary>How to read this page</summary>
+    <div><b>1 · Corrugation → Printing:</b> old balance 100 + made today 500 − printed today 450 = <b>150 left to print</b>.</div>
+    <div><b>2 · Printing → Stitching:</b> old printed 200 + printed today 450 − stitched today 600 = <b>50 left to stitch</b>.</div>
+    <div><b>Stock missing:</b> more was printed or stitched than the stock recorded. The work is real, but its old stock or entry is missing. Example: printed 110, corrugation 100 = 10 extra.</div>
+    <div>A difference of up to 2% is treated as a counting difference and is not marked.</div>
+  </details>
+
   <div class="stages" id="stages" role="tablist" aria-label="Production stage"></div>
 
   <div class="card">
     <div class="toolbar">
       <div class="search"><input id="f-search" type="search" placeholder="Search part code or route note…" autocomplete="off"></div>
-      <button class="btn-ghost btn-small btn-warn" id="btn-flag">⚠ Needs attention <span id="flag-ct"></span></button>
+      <button class="btn-ghost btn-small btn-warn" id="btn-flag">⚠ Stock missing <span id="flag-ct"></span></button>
       <button class="btn-ghost btn-small" id="btn-empty" title="Show part codes that have no quantities on this day">Show empty codes</button>
       <button class="btn-ghost btn-small hide-m" id="btn-quick" style="display:none" title="Type quantities directly in the table">✎ Quick entry</button>
       <div class="spacer"></div>
@@ -391,14 +404,14 @@
       <div class="code-hint" id="e-code-hint"></div>
     </div>
     <div class="grid2">
-      <div class="field"><label for="e-corr">Corrugation · available</label><input id="e-corr" type="number" inputmode="numeric" min="0" step="any"></div>
-      <div class="field"><label for="e-print">Printing · done</label><input id="e-print" type="number" inputmode="numeric" min="0" step="any"></div>
-      <div class="field"><label for="e-open">Opening pending</label><input id="e-open" type="number" inputmode="numeric" min="0" step="any"></div>
-      <div class="field"><label for="e-stitch">Stitching / Punching / Gluing done</label><input id="e-stitch" type="number" inputmode="numeric" min="0" step="any"></div>
+      <div class="field"><label for="e-corr">Corrugation · old balance + made today</label><input id="e-corr" type="number" inputmode="numeric" min="0" step="any"></div>
+      <div class="field"><label for="e-print">Printed today</label><input id="e-print" type="number" inputmode="numeric" min="0" step="any"></div>
+      <div class="field"><label for="e-open">Old printed stock (not stitched)</label><input id="e-open" type="number" inputmode="numeric" min="0" step="any"></div>
+      <div class="field"><label for="e-stitch">Stitched / punched / glued today</label><input id="e-stitch" type="number" inputmode="numeric" min="0" step="any"></div>
     </div>
     <div class="calc">
-      <div class="box" id="c-wp"><div class="k">WIP of Printing</div><div class="v" id="c-wp-v">0</div><div class="f">Corrugation − Printing</div></div>
-      <div class="box" id="c-ws"><div class="k">WIP of Stitch / Glue</div><div class="v" id="c-ws-v">0</div><div class="f">Printing + Opening − Done</div></div>
+      <div class="box" id="c-wp"><div class="k">Left to print</div><div class="v" id="c-wp-v">0</div><div class="f">Corrugation − Printing</div></div>
+      <div class="box" id="c-ws"><div class="k">Left to stitch</div><div class="v" id="c-ws-v">0</div><div class="f">Printing + Opening − Done</div></div>
     </div>
     <div class="alert" id="e-alert"></div>
     <div class="grid2">
@@ -505,14 +518,19 @@ const S = { rows:[], dates:[], parts:[], date:'', stage:'ALL', q:'', showEmpty:f
 const nz = v => (v == null || v === '' || isNaN(v)) ? 0 : Number(v);
 const fmt = v => v == null ? '–' : new Intl.NumberFormat('en-IN', {maximumFractionDigits:2}).format(v);
 const calc = r => { const c=nz(r.corr), p=nz(r.print), o=nz(r.open), s=nz(r.stitch); return { wp:c-p, ws:p+o-s }; };
+// Split "corrugation available" into yesterday's balance and what was made today
+function parts(r) { const p = (byDate._c || (byDate._c = byDate()))[prevDateOf(r.date || S.date)], y = p && p.get((r.partCode || '').toLowerCase());
+  const left = y ? Math.max(calc(y).wp, 0) : 0, old = Math.min(left, nz(r.corr)); return { old, made: nz(r.corr) - old }; }
+const SMALL = 0.02; // up to 2% extra is treated as a counting difference
+const isSmall = (extra, base) => base > 0 && extra <= base * SMALL;
 const isActive = r => !!(nz(r.corr) || nz(r.print) || nz(r.open) || nz(r.stitch) || r.stage);
 function stageOf(r) { if (r.stage) return STAGE_BY[r.stage] ? r.stage : 'OTHER'; if (nz(r.print) > 0 || nz(r.open) > 0) return 'PRINTING'; if (nz(r.corr) > 0) return 'CORRUGATION'; return 'NONE'; }
 function flagsOf(r) { const {wp,ws} = calc(r), f = [];
-  if (wp < 0) f.push('Printed is ' + fmt(-wp) + ' more than the corrugation balance');
-  if (ws < 0) f.push('Stitched/glued is ' + fmt(-ws) + ' more than printed + opening');
+  if (wp < 0 && !isSmall(-wp, nz(r.corr))) f.push('Printed ' + fmt(nz(r.print)) + ' but only ' + fmt(nz(r.corr)) + ' corrugation is recorded (' + fmt(-wp) + ' extra). Opening stock or a corrugation entry is missing');
+  if (ws < 0 && !isSmall(-ws, nz(r.print) + nz(r.open))) f.push('Stitched ' + fmt(nz(r.stitch)) + ' but only ' + fmt(nz(r.print) + nz(r.open)) + ' printed stock is recorded (' + fmt(-ws) + ' extra). Opening stock or a printing entry is missing');
   return f; }
-function statusOf(r) { if (flagsOf(r).length) return {k:'check', t:'Check qty'}; const {wp,ws} = calc(r);
-  if (ws > 0) return {k:'proc', t:'In process'}; if (wp > 0) return {k:'wait', t:'Awaiting'}; return {k:'clear', t:'Cleared'}; }
+function statusOf(r) { if (flagsOf(r).length) return {k:'check', t:'Stock missing'}; const {wp,ws} = calc(r);
+  if (ws > 0 && wp > 0) return {k:'proc', t:'To print + stitch'}; if (ws > 0) return {k:'proc', t:'To stitch'}; if (wp > 0) return {k:'wait', t:'To print'}; return {k:'clear', t:'Finished'}; }
 const cls = v => v < 0 ? 'neg' : v === 0 ? 'zero' : '';
 function showNote(r) { const n = (r.note || '').trim(); if (!n) return ''; return TRIVIAL_NOTES.includes(n.toUpperCase()) ? '' : n; }
 function fmtDate(iso, long) { if (!iso) return ''; const [y,m,d] = iso.split('-').map(Number); const dt = new Date(y, m-1, d);
@@ -570,7 +588,7 @@ async function load(silent) {
   const r = await apiGet({ mode:'wip', days:14 });
   S.loading = false;
   if (!r || r.error || !r.ok) { setConn(false, 'Offline'); if (!S.loaded) renderError((r && r.error) || 'Could not load WIP data.'); else if (!silent) toast((r && r.error) || 'Refresh failed', 'err'); return; }
-  S.rows = r.rows || []; S.dates = r.dates || []; S.parts = r.parts || []; S.canWrite = !!r.canWrite; S.canAdmin = !!r.canAdmin; S.sync = r.sync || null;
+  S.rows = r.rows || []; byDate._c = null; S.dates = r.dates || []; S.parts = r.parts || []; S.canWrite = !!r.canWrite; S.canAdmin = !!r.canAdmin; S.sync = r.sync || null;
   S.loaded = true; setConn(true, 'Live · ' + (r.user || ''));
   if (!S.date) { const t = todayISO(); S.date = S.dates.includes(t) ? t : (S.dates[0] || t); }
   $('btn-quick').style.display = S.canWrite ? '' : 'none'; $('btn-add').style.display = S.canWrite ? '' : 'none';
@@ -607,7 +625,7 @@ function viewRows(ignoreFilters) {
   const key = S.sort.k, d = S.sort.d;
   const val = r => { const c = calc(r); switch (key) {
       case 'code': return r.partCode.toLowerCase(); case 'stage': return stageOf(r); case 'corr': return nz(r.corr); case 'print': return nz(r.print);
-      case 'wp': return c.wp; case 'open': return nz(r.open); case 'stitch': return nz(r.stitch); case 'ws': return c.ws;
+      case 'wp': return c.wp; case 'old': return parts(r).old; case 'made': return parts(r).made; case 'open': return nz(r.open); case 'stitch': return nz(r.stitch); case 'ws': return c.ws;
       default: return Math.max(c.wp, 0) + Math.max(c.ws, 0); } };
   rows.sort((a, b) => { const x = val(a), y = val(b); return (x < y ? -1 : x > y ? 1 : a.partCode.localeCompare(b.partCode, undefined, {numeric:true})) * (x === y ? 1 : d); });
   return { rows, stageCounts, flagTotal };
@@ -647,20 +665,20 @@ function renderNotice() {
   } else el.innerHTML = '';
 }
 function renderStats(rows) {
-  let corr = 0, print = 0, wp = 0, ws = 0, flags = 0;
-  rows.forEach(r => { const c = calc(r); corr += nz(r.corr); print += nz(r.print); wp += Math.max(c.wp, 0); ws += Math.max(c.ws, 0); if (flagsOf(r).length) flags++; });
+  let made = 0, print = 0, stitch = 0, wp = 0, ws = 0, flags = 0;
+  rows.forEach(r => { const c = calc(r); made += parts(r).made; print += nz(r.print); stitch += nz(r.stitch); wp += Math.max(c.wp, 0); ws += Math.max(c.ws, 0); if (flagsOf(r).length) flags++; });
   const scope = S.stage === 'ALL' ? 'all stages' : STAGE_BY[S.stage].label;
   const cards = [
-    ['n-codes', rows.length, 'Part codes', scope, ''],
-    ['n-corr', fmt(corr), 'Corrugation balance', 'available', ''],
-    ['n-print', fmt(print), 'Printed', 'sent to next stage', ''],
-    ['n-wp', fmt(wp), 'WIP of Printing', 'Corrugation − Printed', wp > 0 ? 'warn' : ''],
-    ['n-ws', fmt(ws), 'WIP of Stitch / Glue', 'Printed + Opening − Done', ws > 0 ? 'warn' : ''],
-    ['n-flag', flags, 'Needs attention', flags ? 'tap to review' : 'all quantities consistent', flags ? 'bad clickable' : 'good']
+    ['n-corr', fmt(made), 'Corrugation made', 'on this day', ''],
+    ['n-print', fmt(print), 'Printed', 'on this day', ''],
+    ['n-stitch', fmt(stitch), 'Stitched / glued', 'on this day', ''],
+    ['n-wp', fmt(wp), 'Left to print', 'WIP of Printing', wp > 0 ? 'warn' : ''],
+    ['n-ws', fmt(ws), 'Left to stitch', 'WIP of Stitching', ws > 0 ? 'warn' : ''],
+    ['n-flag', flags, 'Stock missing', flags ? 'tap to see items' : 'nothing to check', flags ? 'bad clickable' : 'good']
   ];
   $('stats').innerHTML = cards.map(c => '<div class="stat ' + c[4] + '" id="' + c[0] + '"><div class="n">' + c[1] + '</div><div class="l">' + c[2] + '</div><div class="d">' + c[3] + '</div></div>').join('');
   const f = $('n-flag'); if (f && flags) f.onclick = () => { S.flagOnly = true; S.limit = 150; render(); };
-  $('stats-note').textContent = 'Figures are for the current view (' + scope + '). Each column is totalled separately, so material is never counted twice.';
+  $('stats-note').textContent = 'Showing ' + scope + ' for ' + fmtDate(S.date, true) + '.';
 }
 function renderStages(counts) {
   const all = [{ k:'ALL', label:'All stages', c:'var(--accent)' }].concat(STAGES);
@@ -684,6 +702,7 @@ function renderList(rows) {
   $('cards').innerHTML = '';
   if (!shown.length) { $('tbl').innerHTML = '<tbody><tr><td>' + empty + '</td></tr></tbody>'; return; }
   const q = S.quick;
+  if (!q) { $('tbl').innerHTML = plainTable(shown, total); return; }
   const head = '<thead><tr>' + TH.map(h => '<th data-sort="' + h[0] + '" class="' + (h[0] !== 'code' && h[0] !== 'stage' ? 'num ' : '') + (S.sort.k === h[0] ? 'sorted' : '') + '">' + h[1] +
       (S.sort.k === h[0] ? '<span class="arr">' + (S.sort.d > 0 ? '▲' : '▼') + '</span>' : '') + (h[2] ? '<small>' + h[2] + '</small>' : '') + '</th>').join('') +
       '<th style="cursor:default">Status</th><th style="cursor:default">Updated</th></tr></thead>';
@@ -703,6 +722,21 @@ function tableRow(r, c) {
     '<td class="num ' + (c.ws < 0 ? 'neg wip' : c.ws === 0 ? 'zero wip' : 'pos wip') + '">' + fmt(c.ws) + '</td>' +
     '<td>' + statusPill(r) + '</td><td class="muted" style="font-size:11px">' + (r.by ? esc(r.by) + '<br>' + esc(fmtAt(r.at)) : (dirty ? 'unsaved' : '')) + '</td></tr>';
 }
+const PH = [['old','Old balance','left from before'],['made','+ Made','today'],['print','− Printed','today'],['wp','= Left to print',''],['open','Old balance','left from before'],['print2','+ Printed','today'],['stitch','− Stitched','today'],['ws','= Left to stitch','']];
+function plainTable(shown, total) {
+  const arr = k => S.sort.k === k ? '<span class="arr">' + (S.sort.d > 0 ? '▲' : '▼') + '</span>' : '';
+  const head = '<thead><tr class="grp"><th data-sort="code" rowspan="2">Part code' + arr('code') + '</th><th colspan="4" class="g1">1 · Corrugation → Printing</th><th colspan="4" class="g2">2 · Printing → Stitching</th><th rowspan="2" style="cursor:default">Status</th></tr><tr>' +
+    PH.map((h, i) => '<th data-sort="' + h[0].replace('2', '') + '" class="num ' + (i < 4 ? 'g1' : 'g2') + '">' + h[1] + (h[0] === 'print2' ? '' : arr(h[0])) + (h[2] ? '<small>' + h[2] + '</small>' : '') + '</th>').join('') + '</tr></thead>';
+  const T = [0,0,0,0,0,0,0,0];
+  const cell = (v, k) => '<td class="num ' + (k || (v ? '' : 'zero')) + '">' + (v ? fmt(v) : '–') + '</td>';
+  const left = (v, col, small) => v < 0 ? (small ? '<td class="num zero wip" title="Small counting difference of ' + fmt(-v) + '">0</td>' : '<td class="num neg wip">' + fmt(-v) + ' extra</td>') : '<td class="num ' + (v ? col : 'zero') + ' wip">' + fmt(v) + '</td>';
+  const body = shown.map(r => { const c = calc(r), p = parts(r), n = showNote(r), fl = flagsOf(r), a = [p.old, p.made, nz(r.print), Math.max(c.wp, 0), nz(r.open), nz(r.print), nz(r.stitch), Math.max(c.ws, 0)];
+    a.forEach((v, i) => T[i] += v);
+    return '<tr data-code="' + esc(r.partCode) + '" class="' + (fl.length ? 'flagged ' : '') + (S.dirty[r.partCode.toLowerCase()] ? 'dirty' : '') + '"><td class="code" title="' + esc(r.partCode) + '">' + esc(r.partCode) + (n ? '<span class="note">' + esc(n) + '</span>' : '') + '</td>' +
+      cell(a[0]) + cell(a[1]) + cell(a[2]) + left(c.wp, 'wait', isSmall(-c.wp, nz(r.corr))) + cell(a[4]) + cell(a[5]) + cell(a[6]) + left(c.ws, 'pos', isSmall(-c.ws, nz(r.print) + nz(r.open))) +
+      '<td title="' + esc((r.by || '') + ' ' + fmtAt(r.at)) + '">' + statusPill(r) + '</td></tr>'; }).join('');
+  return head + '<tbody>' + body + '</tbody><tfoot><tr><td class="code" style="background:var(--panel-2)">Total' + (total > shown.length ? ' (first ' + shown.length + ' shown)' : ' (' + total + ')') + '</td>' + T.map(v => '<td class="num">' + fmt(v) + '</td>').join('') + '<td></td></tr></tfoot>';
+}
 function quickRow(r, c) {
   const dirty = S.dirty[r.partCode.toLowerCase()]; const inp = (f, v) => '<td class="num"><input class="qi" type="number" inputmode="numeric" min="0" step="any" data-f="' + f + '" value="' + (v == null ? '' : v) + '"></td>';
   const sel = '<td><select class="qs" data-f="stage">' + ROUTE_OPTIONS.map(o => '<option value="' + o[0] + '"' + (o[0] === (r.stage || '') ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></td>';
@@ -714,8 +748,8 @@ function cardHTML(r) {
   const c = calc(r), k = stageOf(r), col = k === 'NONE' ? 'var(--border-hi)' : STAGE_BY[k].c, n = showNote(r), fl = flagsOf(r).length;
   const cell = (label, v, extra, hl) => '<div class="rc-cell' + (hl ? ' hl' : '') + '"><div class="k">' + label + '</div><div class="v ' + (extra || '') + '">' + fmt(v) + '</div></div>';
   return '<div class="rc' + (fl ? ' flagged' : '') + '" data-code="' + esc(r.partCode) + '" style="--c:' + col + '"><div class="rc-head"><div><div class="rc-code">' + esc(r.partCode) + '</div>' + (n ? '<div class="rc-note">' + esc(n) + '</div>' : '') + '</div>' + stagePill(r) + '</div>' +
-    '<div class="rc-grid">' + cell('Corrugation', nz(r.corr)) + cell('Printed', nz(r.print)) + cell('WIP Print', c.wp, c.wp < 0 ? 'neg' : c.wp === 0 ? 'zero' : 'wait', true) +
-    cell('Opening', nz(r.open)) + cell('Stitch/Glue', nz(r.stitch)) + cell('WIP Stitch', c.ws, c.ws < 0 ? 'neg' : c.ws === 0 ? 'zero' : 'pos', true) + '</div>' +
+    '<div class="rc-grid">' + cell('Old + made', nz(r.corr)) + cell('Printed', nz(r.print)) + cell('Left to print', Math.max(c.wp, 0), c.wp > 0 ? 'wait' : 'zero', true) +
+    cell('Old printed', nz(r.open)) + cell('Stitched', nz(r.stitch)) + cell('Left to stitch', Math.max(c.ws, 0), c.ws > 0 ? 'pos' : 'zero', true) + '</div>' + (fl ? '<div class="rc-note" style="color:var(--danger);margin-top:8px">' + esc(flagsOf(r).join('. ')) + '</div>' : '') +
     '<div class="rc-foot">' + statusPill(r) + '<span>' + (r.by ? esc(r.by) + ' · ' + esc(fmtAt(r.at)) : (S.dirty[r.partCode.toLowerCase()] ? 'unsaved' : '')) + '</span></div></div>';
 }
 
