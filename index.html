@@ -337,6 +337,8 @@
     </div>
     <button class="btn-ghost btn-small" id="d-today">Today</button>
     <button class="btn-ghost btn-small" id="btn-refresh">⟳ Refresh</button>
+    <button class="btn-ghost btn-small" id="btn-sync" style="display:none" title="Bring in the latest entries from the machine sheets">⇅ Sync now</button>
+    <span class="count-note" id="sync-note"></span>
     <div class="spacer"></div>
     <button class="btn-primary btn-small" id="btn-multi" style="display:none" title="Enter many part codes in one go">＋ Multiple entry</button>
     <button class="btn-ghost btn-small hide-m" id="btn-parts" style="display:none" title="Load your master part-code list into the dropdown">Import part codes</button>
@@ -496,7 +498,7 @@ const TRIVIAL_NOTES = ['AUTO STICH','AUTO STITCH','AUTO','SEMI AUTO','SEMI','GLU
 
 let TOKEN = sessionStorage.getItem('svd_token') || '';
 let SESSION = null; try { SESSION = JSON.parse(sessionStorage.getItem('svd_session') || 'null'); } catch(e) {}
-const S = { rows:[], dates:[], parts:[], date:'', stage:'ALL', q:'', showEmpty:false, flagOnly:false, quick:false, dirty:{}, canWrite:false, canAdmin:false,
+const S = { rows:[], dates:[], parts:[], date:'', stage:'ALL', q:'', showEmpty:false, flagOnly:false, quick:false, dirty:{}, canWrite:false, canAdmin:false, sync:null,
             sort:{k:'wip', d:-1}, limit:150, loaded:false, loading:false, editing:null };
 
 /* ---------- helpers ---------- */
@@ -504,7 +506,7 @@ const nz = v => (v == null || v === '' || isNaN(v)) ? 0 : Number(v);
 const fmt = v => v == null ? '–' : new Intl.NumberFormat('en-IN', {maximumFractionDigits:2}).format(v);
 const calc = r => { const c=nz(r.corr), p=nz(r.print), o=nz(r.open), s=nz(r.stitch); return { wp:c-p, ws:p+o-s }; };
 const isActive = r => !!(nz(r.corr) || nz(r.print) || nz(r.open) || nz(r.stitch) || r.stage);
-function stageOf(r) { if (r.stage) return r.stage; if (nz(r.print) > 0) return 'PRINTING'; if (nz(r.corr) > 0) return 'CORRUGATION'; return 'NONE'; }
+function stageOf(r) { if (r.stage) return STAGE_BY[r.stage] ? r.stage : 'OTHER'; if (nz(r.print) > 0) return 'PRINTING'; if (nz(r.corr) > 0) return 'CORRUGATION'; return 'NONE'; }
 function flagsOf(r) { const {wp,ws} = calc(r), f = [];
   if (wp < 0) f.push('Printed is ' + fmt(-wp) + ' more than the corrugation balance');
   if (ws < 0) f.push('Stitched/glued is ' + fmt(-ws) + ' more than printed + opening');
@@ -568,12 +570,13 @@ async function load(silent) {
   const r = await apiGet({ mode:'wip', days:14 });
   S.loading = false;
   if (!r || r.error || !r.ok) { setConn(false, 'Offline'); if (!S.loaded) renderError((r && r.error) || 'Could not load WIP data.'); else if (!silent) toast((r && r.error) || 'Refresh failed', 'err'); return; }
-  S.rows = r.rows || []; S.dates = r.dates || []; S.parts = r.parts || []; S.canWrite = !!r.canWrite; S.canAdmin = !!r.canAdmin;
+  S.rows = r.rows || []; S.dates = r.dates || []; S.parts = r.parts || []; S.canWrite = !!r.canWrite; S.canAdmin = !!r.canAdmin; S.sync = r.sync || null;
   S.loaded = true; setConn(true, 'Live · ' + (r.user || ''));
   if (!S.date) { const t = todayISO(); S.date = S.dates.includes(t) ? t : (S.dates[0] || t); }
   $('btn-quick').style.display = S.canWrite ? '' : 'none'; $('btn-add').style.display = S.canWrite ? '' : 'none';
   $('btn-import').style.display = S.canAdmin ? '' : 'none'; $('btn-parts').style.display = S.canAdmin ? '' : 'none'; $('fab').style.display = S.canWrite ? '' : 'none';
   $('btn-multi').style.display = S.canWrite ? '' : 'none';
+  $('btn-sync').style.display = S.canWrite && S.sync ? '' : 'none'; $('sync-note').textContent = S.sync ? 'Machine sheets synced ' + fmtAt(S.sync.at) : '';
   if (!S.canWrite) { S.quick = false; }
   render();
 }
@@ -634,7 +637,8 @@ function renderNotice() {
   const dayHasDraft = hasDirty();
   if (!S.loaded) { el.innerHTML = ''; return; }
   if (!hasDay && !dayHasDraft) {
-    if (S.canWrite && prev) el.innerHTML = '<div class="notice"><div><b>No WIP entered for ' + esc(fmtDate(S.date, true)) + '.</b> Start the day from ' + esc(fmtDate(prev, true)) + ': remaining WIP of Printing becomes today’s Corrugation balance, and WIP of Stitching becomes Opening pending.</div><button class="btn-primary btn-small" id="btn-startday">Start day from ' + esc(fmtDate(prev)) + '</button></div>';
+    if (S.canWrite && S.sync && S.date === todayISO()) { el.innerHTML = '<div class="notice"><div><b>Today is not synced yet.</b> Bring in the carry-forward and today’s entries from the machine sheets.</div><button class="btn-primary btn-small" id="btn-sync2">Sync now</button></div>'; $('btn-sync2').onclick = syncNow; }
+    else if (S.canWrite && prev) el.innerHTML = '<div class="notice"><div><b>No WIP entered for ' + esc(fmtDate(S.date, true)) + '.</b> Start the day from ' + esc(fmtDate(prev, true)) + ': remaining WIP of Printing becomes today’s Corrugation balance, and WIP of Stitching becomes Opening pending.</div><button class="btn-primary btn-small" id="btn-startday">Start day from ' + esc(fmtDate(prev)) + '</button></div>';
     else if (S.canWrite) el.innerHTML = '<div class="notice"><div><b>No WIP data yet.</b> Add part codes with “+ Add part code”' + (S.canAdmin ? ', or import your existing Excel history.' : '.') + '</div>' + (S.canAdmin ? '<button class="btn-primary btn-small" onclick="openImport()">Import Excel</button>' : '') + '</div>';
     else el.innerHTML = '<div class="notice"><div><b>No WIP entered for ' + esc(fmtDate(S.date, true)) + '.</b></div></div>';
     const b = $('btn-startday'); if (b) b.onclick = startDay;
@@ -738,6 +742,17 @@ $('tbl').addEventListener('input', e => { const el = e.target; if (!el.dataset.f
   tr.classList.add('dirty'); tr.classList.toggle('flagged', flagsOf(draft).length > 0);
   $('dirtybar').classList.add('show'); $('dirty-ct').textContent = Object.keys(S.dirty).length; });
 
+/* sync from the machine sheets */
+async function syncNow() {
+  if (hasDirty()) { toast('Save or discard your changes first', 'err'); return; }
+  const btns = ['btn-sync', 'btn-sync2'].map($).filter(Boolean); btns.forEach(b => { b.disabled = true; b.innerHTML = '<span class="spinner dark"></span> Syncing…'; });
+  const r = await apiPost({ action:'wipSync' });
+  btns.forEach(b => { b.disabled = false; b.textContent = b.id === 'btn-sync' ? '⇅ Sync now' : 'Sync now'; });
+  if (!r || r.error) { toast((r && r.error) || 'Sync failed', 'err'); return; }
+  await load(true); toast('Machine sheets synced', 'ok');
+}
+$('btn-sync').onclick = syncNow;
+
 /* date navigation */
 const prevDateOf = d => S.dates.filter(x => x < d).sort().pop() || '';
 const nextDateOf = d => S.dates.filter(x => x > d).sort()[0] || '';
@@ -833,7 +848,7 @@ function openEdit(code) {
   const cur = isNew ? {} : { ...(saved || { partCode:code }), ...(S.dirty[key] || {}) };
   S.editing = { isNew, saved: !!saved, key };
   const ro = !S.canWrite; comboClose();
-  $('m-title').textContent = isNew ? 'Add part code' : cur.partCode; $('m-sub').textContent = fmtDate(S.date, true) + (ro ? ' · view only' : '');
+  $('m-title').textContent = isNew ? 'Add part code' : cur.partCode; $('m-sub').textContent = fmtDate(S.date, true) + (ro ? ' · view only' : (S.sync && cur.by === 'Auto Sync') ? ' · filled from machine sheets. If you change a quantity, your figure is kept.' : '');
   $('e-code').value = cur.partCode || ''; $('e-code').disabled = !isNew || ro; $('e-code-hint').textContent = '';
   $('f-code-wrap').style.display = isNew ? '' : 'none';
   ['corr','print','open','stitch'].forEach(f => { $('e-' + f).value = cur[f] == null ? '' : cur[f]; $('e-' + f).disabled = ro; });
@@ -886,7 +901,7 @@ $('btn-csv').onclick = () => { const { rows } = viewRows(); if (!rows.length) { 
   const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
   const lines = [['Date','Part code','Stage','Route note','Corrugation','Printing','WIP of Printing','Opening pending','Stitching/Gluing','WIP of Stitching','Status','Remarks'].map(q).join(',')];
   rows.forEach(r => { const c = calc(r), k = stageOf(r); lines.push([S.date, r.partCode, k === 'NONE' ? '' : STAGE_BY[k].label, r.note || '', nz(r.corr), nz(r.print), c.wp, nz(r.open), nz(r.stitch), c.ws, statusOf(r).t, r.remarks || ''].map(q).join(',')); });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type:'text/csv' })); a.download = 'WIP_' + S.date + (S.stage !== 'ALL' ? '_' + S.stage : '') + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['' + lines.join('\n')], { type:'text/csv' })); a.download = 'WIP_' + S.date + (S.stage !== 'ALL' ? '_' + S.stage : '') + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
 
 /* ---------- Multiple entry (many part codes in one go) ---------- */
 let MR = [];
